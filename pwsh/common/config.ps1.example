@@ -1,3 +1,7 @@
 ﻿$USERNAME = ''
 $PASSWORD = ''
 $TYPE = "1"
+# 可选：指定物理网卡名（如 "以太网"、"WLAN"）或 IPv4；留空自动识别物理网卡以绕过 Clash TUN/全局模式；填 "none" 禁用绑定。
+$BIND_INTERFACE = ''
+# 可选：断网检测间隔（秒），默认 10
+$CHECK_INTERVAL = 10

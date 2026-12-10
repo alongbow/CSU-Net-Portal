@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$InstallerUrl = if ($env:CSU_BASE_URL) { "$($env:CSU_BASE_URL.TrimEnd('/'))/pwsh/common/install-main.ps1" } else { "https://ssuu.us/csunet/pwsh/common/install-main.ps1" }
+$InstallerUrl = if ($env:CSU_BASE_URL) { "$($env:CSU_BASE_URL.TrimEnd('/'))/pwsh/common/install-main.ps1" } else { "https://raw.githubusercontent.com/alongbow/CSU-Net-Portal/main/pwsh/common/install-main.ps1" }
 
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {

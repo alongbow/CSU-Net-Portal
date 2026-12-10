@@ -25,6 +25,8 @@ $WinSwAssets = @{
 $USERNAME = ""
 $PASSWORD = ""
 $TYPE = "1"
+$BIND_INTERFACE = ""
+$CHECK_INTERVAL = 10
 
 if (Test-Path -LiteralPath $ConfigPath) {
     . $ConfigPath
@@ -93,14 +95,22 @@ function Collect-Config {
 
 function Install-CommonFiles {
     New-Item -ItemType Directory -Path $BinDir, $ConfigDir, $DataDir -Force | Out-Null
-    $baseUrl = if ($env:CSU_BASE_URL) { $env:CSU_BASE_URL.TrimEnd('/') } else { "https://ssuu.us/csunet" }
-    Invoke-WebRequest -Uri "$baseUrl/pwsh/common/csu-net-auth.ps1" -OutFile $ScriptPath -UseBasicParsing
+
+    $localScript = if ($PSScriptRoot) { Join-Path $PSScriptRoot "csu-net-auth.ps1" } else { "" }
+    if (-not $env:CSU_BASE_URL -and $localScript -and (Test-Path -LiteralPath $localScript)) {
+        Copy-Item -LiteralPath $localScript -Destination $ScriptPath -Force
+    } else {
+        $baseUrl = if ($env:CSU_BASE_URL) { $env:CSU_BASE_URL.TrimEnd('/') } else { "https://raw.githubusercontent.com/alongbow/CSU-Net-Portal/main" }
+        Invoke-WebRequest -Uri "$baseUrl/pwsh/common/csu-net-auth.ps1" -OutFile $ScriptPath -UseBasicParsing
+    }
 
     # PS 5.1 需 UTF-8 BOM，否则中文/非 ASCII 密码会乱码。
     $configContent = @(
         "`$USERNAME = '{0}'" -f $USERNAME.Replace("'", "''")
         "`$PASSWORD = '{0}'" -f $PASSWORD.Replace("'", "''")
         '$TYPE = "{0}"' -f $TYPE
+        "`$BIND_INTERFACE = '{0}'" -f ([string]$BIND_INTERFACE).Replace("'", "''")
+        '$CHECK_INTERVAL = {0}' -f $(if ($CHECK_INTERVAL -and [int]$CHECK_INTERVAL -ge 3) { [int]$CHECK_INTERVAL } else { 10 })
         ''
     ) -join "`r`n"
     [System.IO.File]::WriteAllText($ConfigPath, $configContent, (New-Object System.Text.UTF8Encoding($true)))

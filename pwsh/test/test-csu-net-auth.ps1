@@ -222,6 +222,68 @@ Test-LoginCase -Label "timeouts" `
     -ExpectLogFragment "Login successful: logged in" `
     -ExpectArgsFragment "--connect-timeout 5 --max-time 10"
 
+# Clash Verge / TUN / 全局模式绕过逻辑测试
+$bypassHarness = New-Harness -Name "run-bypass" -Body @'
+$v1 = Test-IsVirtualAdapter -Name "Meta" -Description "Meta Tunnel"
+$v2 = Test-IsVirtualAdapter -Name "vEthernet (Default Switch)" -Description "Hyper-V Virtual Ethernet"
+$v3 = Test-IsVirtualAdapter -Name "以太网" -Description "Intel(R) Ethernet Connection (17) I219-V"
+$ip1 = Test-IsUsablePhysicalIPv4 -IPAddress "198.18.0.1"
+$ip2 = Test-IsUsablePhysicalIPv4 -IPAddress "127.0.0.1"
+$ip3 = Test-IsUsablePhysicalIPv4 -IPAddress "169.254.1.2"
+$ip4 = Test-IsUsablePhysicalIPv4 -IPAddress "100.70.100.3"
+$a1 = (Get-CurlBypassArgs -BindIP "100.70.100.3") -join " "
+$a2 = (Get-CurlBypassArgs -BindIP "") -join " "
+Write-Output "$v1|$v2|$v3|$ip1|$ip2|$ip3|$ip4|$a1|$a2"
+'@
+
+$bypassOut = Invoke-Harness -HarnessPath $bypassHarness
+$expectedBypass = "True|True|False|False|False|False|True|--noproxy * --interface 100.70.100.3|--noproxy *"
+if ($bypassOut -eq $expectedBypass) {
+    Write-Pass "bypass helpers [virtual adapter + IPv4 filter + curl args]"
+} else {
+    Write-Fail "bypass helpers" $expectedBypass $bypassOut
+}
+
+$onlineHarness = New-Harness -Name "run-online" -Body @'
+function curl.exe {
+    $args | Add-Content -LiteralPath $env:CSU_STUB_ARGS_FILE
+    $global:LASTEXITCODE = [int]$env:CSU_STUB_EXIT
+    $env:CSU_STUB_RESPONSE
+}
+$ok = Test-Online -BindIP "100.70.100.3"
+Write-Output ("ONLINE:" + $ok)
+Write-Output ("ARGS:" + ((Get-Content -LiteralPath $env:CSU_STUB_ARGS_FILE) -join " "))
+'@
+
+$onlineArgsFile = Join-Path $WorkDir "online-args-ok.txt"
+$onlineOut = Invoke-Harness -HarnessPath $onlineHarness -Env @{
+    CSU_STUB_RESPONSE = '{"Status":0,"Answer":[]}'
+    CSU_STUB_EXIT = "0"
+    CSU_STUB_ARGS_FILE = $onlineArgsFile
+}
+if ($onlineOut.Contains("ONLINE:True") -and $onlineOut.Contains("--noproxy * --interface 100.70.100.3") -and $onlineOut.Contains("https://223.5.5.5/resolve")) {
+    Write-Pass "test-online [direct IP HTTPS via physical bind IP]"
+} else {
+    Write-Fail "test-online [direct IP HTTPS]" "ONLINE:True with --noproxy * --interface 100.70.100.3 and 223.5.5.5" $onlineOut
+}
+
+$offlineArgsFile = Join-Path $WorkDir "online-args-fail.txt"
+$offlineOut = Invoke-Harness -HarnessPath $onlineHarness -Env @{
+    CSU_STUB_RESPONSE = '<html>Dr.COM Login</html>'
+    CSU_STUB_EXIT = "0"
+    CSU_STUB_ARGS_FILE = $offlineArgsFile
+}
+if ($offlineOut.Contains("ONLINE:False") -and $offlineOut.Contains("https://223.6.6.6/resolve")) {
+    Write-Pass "test-online [captive portal HTML rejected + fallback probe tried]"
+} else {
+    Write-Fail "test-online [captive portal HTML]" "ONLINE:False with fallback probe 223.6.6.6" $offlineOut
+}
+
+Test-LoginCase -Label "clash bypass flags" `
+    -StubResponse '{"result":1,"msg":"logged in"}' `
+    -ExpectLogFragment "Login successful: logged in" `
+    -ExpectArgsFragment "--noproxy *"
+
 # 安装器服务模式（非 Windows 跳过）
 $IsWindowsHost = ($env:OS -eq "Windows_NT")
 
